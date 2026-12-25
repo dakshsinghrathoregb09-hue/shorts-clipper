@@ -2,6 +2,7 @@
 
 import base64
 import binascii
+import inspect
 import os
 import random
 import re
@@ -37,10 +38,12 @@ MEDIA_SUFFIXES = {".mp4", ".mkv", ".webm", ".mov", ".m4v"}
 # YouTube bot-check retry: total attempts, YouTube player client per attempt, delay range in seconds.
 # With cookies yt-dlp skips clients that do not support cookies, so use cookie-capable clients.
 PLAYER_CLIENTS = (None, "android", "ios,tv")
-COOKIE_PLAYER_CLIENTS = (None, "default,-tv_downgraded")
+COOKIE_PLAYER_CLIENTS = (None, "default,-tv_downgraded", "web_safari")
 MAX_DOWNLOAD_ATTEMPTS = 3
 RETRY_DELAY_RANGE = (2.0, 5.0)
 COOKIES_FILE_NAME = "cookies.txt"
+# Node.js solves YouTube's JavaScript challenges when the container has it.
+JS_RUNTIMES = {"node": {}}
 
 BOT_CHECK_RE = re.compile(
     r"sign in to confirm|not a bot|bot check|http error 403|\b403\b|forbidden|"
@@ -105,6 +108,16 @@ def _is_bot_check(message: str) -> bool:
 
 def _sleep(seconds: float) -> None:
     time.sleep(seconds)
+
+
+def _supports_js_runtimes() -> bool:
+    """Older yt-dlp versions do not know the js_runtimes option."""
+    try:
+        from yt_dlp import options as yt_options
+
+        return "--js-runtimes" in inspect.getsource(yt_options)
+    except Exception:
+        return False
 
 
 def _decode_cookies_b64(value: str | None) -> bytes | None:
@@ -180,6 +193,9 @@ def download_video(url: str, out_dir: Path, on_progress) -> dict:
         }
         if client:
             options["extractor_args"] = {"youtube": {"player_client": client.split(",")}}
+        if _supports_js_runtimes():
+            # A new dict each time: yt-dlp can edit the value it gets.
+            options["js_runtimes"] = dict(JS_RUNTIMES)
         if cookie_path is not None:
             options["cookiefile"] = str(cookie_path)
         return options
