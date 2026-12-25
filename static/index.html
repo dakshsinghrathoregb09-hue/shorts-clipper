@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Shorts Clipper</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23ff4d3d'/%3E%3Cpath d='M12 8l12 8-12 8z' fill='%23fff'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+  <main class="shell">
+    <header class="hero">
+      <div class="hero-top">
+        <p class="eyebrow">Long videos to YouTube Shorts</p>
+        <form method="post" action="/logout" class="logout-form">
+          <button type="submit" class="logout-btn">Log out</button>
+        </form>
+      </div>
+      <h1>One long video.<br><span>Short clips ready to post.</span></h1>
+      <p class="lede">Paste a YouTube link. Get 3 to 5 vertical clips of 15 to 20 seconds. Each clip has big captions burned in and is ready for YouTube Shorts.</p>
+    </header>
+
+    <form id="clip-form" class="panel input-panel" autocomplete="off">
+      <label for="url" class="field-label">YouTube video link</label>
+      <div class="input-row">
+        <input id="url" name="url" type="text" inputmode="url" placeholder="https://www.youtube.com/watch?v=..." spellcheck="false" autocapitalize="off" required>
+        <button id="submit-btn" type="submit">Make clips</button>
+      </div>
+      <p id="form-error" class="form-error" role="alert" hidden></p>
+      <p class="note">Check the creator's clip rules before you use a clip.</p>
+    </form>
+
+    <section id="progress-panel" class="panel progress-panel" hidden aria-live="polite">
+      <div class="progress-head">
+        <h2 id="progress-title">Working on your video</h2>
+        <span id="progress-percent" class="percent">0%</span>
+      </div>
+      <div class="bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="bar">
+        <div id="bar-fill" class="bar-fill"></div>
+      </div>
+      <ol class="steps" id="steps">
+        <li data-stage="download"><span class="dot"></span><span class="step-name">Download</span></li>
+        <li data-stage="transcribe"><span class="dot"></span><span class="step-name">Transcribe</span></li>
+        <li data-stage="pick"><span class="dot"></span><span class="step-name">Pick highlights</span></li>
+        <li data-stage="render"><span class="dot"></span><span class="step-name">Render clips</span></li>
+      </ol>
+      <p id="progress-message" class="progress-message">Waiting to start</p>
+    </section>
+
+    <section id="results" class="results" hidden>
+      <div class="results-head">
+        <h2>Your clips</h2>
+        <p id="results-sub" class="muted"></p>
+      </div>
+      <div id="cards" class="cards"></div>
+    </section>
+  </main>
+  <script src="/static/app.js"></script>
+</body>
+</html>
