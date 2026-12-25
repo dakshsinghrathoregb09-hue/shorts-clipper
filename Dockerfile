@@ -8,9 +8,18 @@ ENV PYTHONUNBUFFERED=1 \
     MALLOC_ARENA_MAX=2
 
 # ffmpeg (with libx264 and libass) cuts the clips and burns in captions.
+# curl and unzip are only needed to install Deno below.
 RUN apt-get update \
-    && apt-get install -y --no-install-recommends ffmpeg ca-certificates \
+    && apt-get install -y --no-install-recommends ffmpeg ca-certificates curl unzip \
     && rm -rf /var/lib/apt/lists/*
+
+# Deno lets yt-dlp solve the JavaScript challenges YouTube sends. yt-dlp enables
+# Deno by itself and needs version 2.3 or newer.
+RUN curl -fsSL -o /tmp/deno.zip \
+        https://github.com/denoland/deno/releases/latest/download/deno-x86_64-unknown-linux-gnu.zip \
+    && unzip -o /tmp/deno.zip -d /usr/local/bin \
+    && rm /tmp/deno.zip \
+    && deno --version
 
 WORKDIR /app
 
