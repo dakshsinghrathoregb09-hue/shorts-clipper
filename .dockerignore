@@ -1,0 +1,16 @@
+.venv/
+venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+data/
+tests/
+.git/
+.gitignore
+.DS_Store
+*.md
+setup.sh
+run.sh
+run.bat
+render.yaml
+scripts/
