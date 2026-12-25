@@ -1,5 +1,9 @@
 """Download a YouTube video with yt-dlp and return the info dictionary."""
 
+import base64
+import binascii
+import os
+import random
 import re
 import time
 from pathlib import Path
@@ -29,6 +33,22 @@ YOUTUBE_HOSTS = {
 }
 VIDEO_ID_RE = re.compile(r"^[A-Za-z0-9_-]{11}$")
 MEDIA_SUFFIXES = {".mp4", ".mkv", ".webm", ".mov", ".m4v"}
+
+# YouTube bot-check retry: total attempts, YouTube player client per attempt, delay range in seconds.
+PLAYER_CLIENTS = (None, "android", "ios,tv")
+MAX_DOWNLOAD_ATTEMPTS = 3
+RETRY_DELAY_RANGE = (2.0, 5.0)
+COOKIES_FILE_NAME = "cookies.txt"
+
+BOT_CHECK_RE = re.compile(
+    r"sign in to confirm|not a bot|bot check|http error 403|\b403\b|forbidden|"
+    r"http error 429|\b429\b|too many requests",
+    re.I,
+)
+BOT_CHECK_MESSAGE = (
+    "YouTube blocked the download and asked for a sign-in check. The app tried 3 times. "
+    "Try again in a few minutes, or add cookies (YT_COOKIES_B64) so YouTube lets the server download."
+)
 
 
 class DownloadError(RuntimeError):
@@ -66,11 +86,8 @@ def _friendly_error(message: str) -> str:
     lower = message.lower()
     if "private video" in lower:
         return "This video is private. Only public or unlisted videos can be downloaded."
-    if "sign in" in lower or "bot" in lower or "cookies" in lower:
-        return (
-            "YouTube asked for a sign-in check for this video. Wait a few minutes and try again. "
-            "If it keeps happening, try another video or run the app from your own computer."
-        )
+    if "sign in" in lower or "bot" in lower or "cookies" in lower or _is_bot_check(message):
+        return BOT_CHECK_MESSAGE
     if "unavailable" in lower or "not available" in lower:
         return "This video is not available. Check the link and try again."
     if "age" in lower and "confirm" in lower:
@@ -78,6 +95,36 @@ def _friendly_error(message: str) -> str:
     if "live" in lower and "stream" in lower:
         return "Live streams cannot be clipped yet. Try again after the stream ends."
     return "Could not download this video. Check the link, then try again. Details: " + message[:300]
+
+
+def _is_bot_check(message: str) -> bool:
+    return bool(BOT_CHECK_RE.search(message or ""))
+
+
+def _sleep(seconds: float) -> None:
+    time.sleep(seconds)
+
+
+def _decode_cookies_b64(value: str | None) -> bytes | None:
+    """Decode YT_COOKIES_B64. Return None when the value is empty or not valid base64."""
+    raw = "".join((value or "").split())
+    if not raw:
+        return None
+    try:
+        data = base64.b64decode(raw, validate=True)
+    except (binascii.Error, ValueError):
+        return None
+    return data or None
+
+
+def _write_cookie_file(out_dir: Path) -> Path | None:
+    """Write the optional cookies to a temp file in the job folder. Never log its content."""
+    data = _decode_cookies_b64(os.environ.get("YT_COOKIES_B64"))
+    if not data:
+        return None
+    path = out_dir / COOKIES_FILE_NAME
+    path.write_bytes(data)
+    return path
 
 
 def _check_video_limits(info: dict) -> None:
@@ -114,35 +161,54 @@ def download_video(url: str, out_dir: Path, on_progress) -> dict:
             last_update["time"] = 0.0
             on_progress(0.96, "Download complete. Merging video and audio...")
 
-    options = {
-        "format": FORMAT_SELECTOR,
-        "merge_output_format": "mp4",
-        "outtmpl": str(out_dir / "source.%(ext)s"),
-        "noplaylist": True,
-        "quiet": True,
-        "no_warnings": True,
-        "noprogress": True,
-        "retries": 3,
-        "fragment_retries": 3,
-        "socket_timeout": 30,
-        "extractor_retries": 2,
-        "progress_hooks": [hook],
-    }
+    def build_options(client: str | None, cookie_path: Path | None) -> dict:
+        options = {
+            "format": FORMAT_SELECTOR,
+            "merge_output_format": "mp4",
+            "outtmpl": str(out_dir / "source.%(ext)s"),
+            "noplaylist": True,
+            "quiet": True,
+            "no_warnings": True,
+            "noprogress": True,
+            "retries": 3,
+            "fragment_retries": 3,
+            "socket_timeout": 30,
+            "extractor_retries": 2,
+            "progress_hooks": [hook],
+        }
+        if client:
+            options["extractor_args"] = {"youtube": {"player_client": client.split(",")}}
+        if cookie_path is not None:
+            options["cookiefile"] = str(cookie_path)
+        return options
 
+    # Optional cookies from YT_COOKIES_B64, written only inside this job folder and
+    # removed when this function ends, whatever the result.
+    cookie_path = _write_cookie_file(out_dir)
+    info = None
     try:
-        with yt_dlp.YoutubeDL(options) as ydl:
-            # Step 1: read the video info only, then refuse long or large videos
-            # before any bytes are downloaded.
-            info = ydl.extract_info(url, download=False)
-            _check_video_limits(info)
-            # Step 2: download the chosen formats.
-            info = ydl.process_ie_result(info, download=True)
-    except DownloadError:
-        raise
-    except yt_dlp.utils.DownloadError as exc:
-        raise DownloadError(_friendly_error(str(exc))) from exc
-    except Exception as exc:  # network errors and similar
-        raise DownloadError(_friendly_error(str(exc))) from exc
+        for attempt, client in enumerate(PLAYER_CLIENTS[:MAX_DOWNLOAD_ATTEMPTS]):
+            try:
+                with yt_dlp.YoutubeDL(build_options(client, cookie_path)) as ydl:
+                    # Step 1: read the video info only, then refuse long or large videos
+                    # before any bytes are downloaded.
+                    info = ydl.extract_info(url, download=False)
+                    _check_video_limits(info)
+                    # Step 2: download the chosen formats.
+                    info = ydl.process_ie_result(info, download=True)
+                break
+            except DownloadError:
+                raise
+            except Exception as exc:  # yt-dlp errors, network errors and similar
+                message = str(exc)
+                if _is_bot_check(message) and attempt + 1 < len(PLAYER_CLIENTS[:MAX_DOWNLOAD_ATTEMPTS]):
+                    # Bot check is often per video and per player client: wait, then try another client.
+                    _sleep(random.uniform(*RETRY_DELAY_RANGE))
+                    continue
+                raise DownloadError(_friendly_error(message)) from exc
+    finally:
+        if cookie_path is not None:
+            cookie_path.unlink(missing_ok=True)
 
     candidates = [p for p in out_dir.glob("source.*") if p.suffix.lower() in MEDIA_SUFFIXES]
     if not candidates:
