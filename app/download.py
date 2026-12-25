@@ -38,7 +38,11 @@ MEDIA_SUFFIXES = {".mp4", ".mkv", ".webm", ".mov", ".m4v"}
 # YouTube bot-check retry: total attempts, YouTube player client per attempt, delay range in seconds.
 # With cookies yt-dlp skips clients that do not support cookies, so use cookie-capable clients.
 PLAYER_CLIENTS = (None, "android", "ios,tv")
-COOKIE_PLAYER_CLIENTS = (None, "default,-tv_downgraded", "web_safari")
+COOKIE_PLAYER_CLIENTS = (
+    "default,web_embedded",
+    "default,-tv_downgraded",
+    "mweb,tv_samsung",
+)
 MAX_DOWNLOAD_ATTEMPTS = 3
 RETRY_DELAY_RANGE = (2.0, 5.0)
 COOKIES_FILE_NAME = "cookies.txt"
@@ -47,7 +51,8 @@ JS_RUNTIMES = {"node": {}}
 
 BOT_CHECK_RE = re.compile(
     r"sign in to confirm|not a bot|bot check|http error 403|\b403\b|forbidden|"
-    r"http error 429|\b429\b|too many requests|needs to be reloaded|unplayable",
+    r"http error 429|\b429\b|too many requests|needs to be reloaded|unplayable|"
+    r"requested format is not available|no video formats found",
     re.I,
 )
 BOT_CHECK_MESSAGE = (
