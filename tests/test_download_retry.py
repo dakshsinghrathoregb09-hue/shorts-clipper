@@ -193,13 +193,13 @@ def test_cookie_mode_uses_cookie_compatible_clients(monkeypatch, tmp_path):
 
     # All 3 attempts are made in cookie mode too.
     assert len(created) == 3
-    # First attempt: default clients plus web_embedded (the working client on servers).
+    # First attempt: web_embedded alone (the verified workaround with cookies on servers).
     assert created[0].options["extractor_args"] == {
-        "youtube": {"player_client": ["default", "web_embedded"]}
+        "youtube": {"player_client": ["web_embedded"]}
     }
-    # Second attempt: default list without the client that gave the reload error.
+    # Second attempt: web_safari plus web_embedded, without the TV client that gives the reload error.
     assert created[1].options["extractor_args"] == {
-        "youtube": {"player_client": ["default", "-tv_downgraded"]}
+        "youtube": {"player_client": ["web_safari", "web_embedded"]}
     }
     # Third attempt: other clients that support cookies.
     assert created[2].options["extractor_args"] == {

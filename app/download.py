@@ -39,8 +39,8 @@ MEDIA_SUFFIXES = {".mp4", ".mkv", ".webm", ".mov", ".m4v"}
 # With cookies yt-dlp skips clients that do not support cookies, so use cookie-capable clients.
 PLAYER_CLIENTS = (None, "android", "ios,tv")
 COOKIE_PLAYER_CLIENTS = (
-    "default,web_embedded",
-    "default,-tv_downgraded",
+    "web_embedded",
+    "web_safari,web_embedded",
     "mweb,tv_samsung",
 )
 MAX_DOWNLOAD_ATTEMPTS = 3
