@@ -193,15 +193,17 @@ def test_cookie_mode_uses_cookie_compatible_clients(monkeypatch, tmp_path):
 
     # All 3 attempts are made in cookie mode too.
     assert len(created) == 3
-    # First attempt: default client list (no extractor_args).
-    assert "extractor_args" not in created[0].options
-    # Second attempt: default list without the client that caused the error.
+    # First attempt: default clients plus web_embedded (the working client on servers).
+    assert created[0].options["extractor_args"] == {
+        "youtube": {"player_client": ["default", "web_embedded"]}
+    }
+    # Second attempt: default list without the client that gave the reload error.
     assert created[1].options["extractor_args"] == {
         "youtube": {"player_client": ["default", "-tv_downgraded"]}
     }
-    # Third attempt: another client that supports cookies.
+    # Third attempt: other clients that support cookies.
     assert created[2].options["extractor_args"] == {
-        "youtube": {"player_client": ["web_safari"]}
+        "youtube": {"player_client": ["mweb", "tv_samsung"]}
     }
     # Cookie-incompatible clients (android, ios) are not used when cookies are present.
     for item in created:
@@ -210,6 +212,28 @@ def test_cookie_mode_uses_cookie_compatible_clients(monkeypatch, tmp_path):
         assert "ios" not in clients
     assert len(sleeps) == 2
     assert result["path"] == tmp_path / "job" / "source.mp4"
+
+
+def test_requested_format_not_available_retries_in_cookie_mode(monkeypatch, tmp_path):
+    sleeps = _no_sleep(monkeypatch)
+    monkeypatch.setenv("YT_COOKIES_B64", base64.b64encode(b"# Netscape HTTP Cookie File\n").decode())
+    err = yt_dlp.utils.DownloadError(
+        "ERROR: [youtube] lPjdzOs8Evk: Requested format is not available. Use --list-formats for a list of available formats"
+    )
+    created = _fake_ytdlp(monkeypatch, [err, err, None])
+
+    result = download.download_video(URL, tmp_path / "job", lambda *a: None)
+
+    assert len(created) == 3
+    assert len(sleeps) == 2
+    assert result["path"] == tmp_path / "job" / "source.mp4"
+
+
+def test_no_formats_error_friendly_message_uses_bot_check_text():
+    message = download._friendly_error(
+        "ERROR: [youtube] lPjdzOs8Evk: Requested format is not available. Use --list-formats for a list of available formats"
+    )
+    assert message == download.BOT_CHECK_MESSAGE
 
 
 def test_cookie_mode_all_attempts_fail_gives_bot_message(monkeypatch, tmp_path):
