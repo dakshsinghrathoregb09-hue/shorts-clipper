@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex">
+  <title>Log in · Shorts Clipper</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23ff4d3d'/%3E%3Cpath d='M12 8l12 8-12 8z' fill='%23fff'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body class="login-body">
+  <main class="login-shell">
+    <p class="eyebrow">Private</p>
+    <h1>Shorts Clipper</h1>
+    <p class="lede">Log in to turn a YouTube link into vertical Short clips.</p>
+    <form class="panel login-panel" method="post" action="/login" autocomplete="off">
+      <label for="password" class="field-label">Password</label>
+      <input id="password" name="password" type="password" required autofocus autocomplete="current-password" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="Enter your password">
+      {{error_block}}
+      {{notice_block}}
+      <button type="submit" class="login-btn">Log in</button>
+    </form>
+  </main>
+</body>
+</html>
