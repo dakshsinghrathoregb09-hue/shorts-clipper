@@ -35,14 +35,16 @@ VIDEO_ID_RE = re.compile(r"^[A-Za-z0-9_-]{11}$")
 MEDIA_SUFFIXES = {".mp4", ".mkv", ".webm", ".mov", ".m4v"}
 
 # YouTube bot-check retry: total attempts, YouTube player client per attempt, delay range in seconds.
+# With cookies yt-dlp skips clients that do not support cookies, so use cookie-capable clients.
 PLAYER_CLIENTS = (None, "android", "ios,tv")
+COOKIE_PLAYER_CLIENTS = (None, "default,-tv_downgraded")
 MAX_DOWNLOAD_ATTEMPTS = 3
 RETRY_DELAY_RANGE = (2.0, 5.0)
 COOKIES_FILE_NAME = "cookies.txt"
 
 BOT_CHECK_RE = re.compile(
     r"sign in to confirm|not a bot|bot check|http error 403|\b403\b|forbidden|"
-    r"http error 429|\b429\b|too many requests",
+    r"http error 429|\b429\b|too many requests|needs to be reloaded|unplayable",
     re.I,
 )
 BOT_CHECK_MESSAGE = (
@@ -185,9 +187,11 @@ def download_video(url: str, out_dir: Path, on_progress) -> dict:
     # Optional cookies from YT_COOKIES_B64, written only inside this job folder and
     # removed when this function ends, whatever the result.
     cookie_path = _write_cookie_file(out_dir)
+    clients = COOKIE_PLAYER_CLIENTS if cookie_path is not None else PLAYER_CLIENTS
+    attempts = clients[:MAX_DOWNLOAD_ATTEMPTS]
     info = None
     try:
-        for attempt, client in enumerate(PLAYER_CLIENTS[:MAX_DOWNLOAD_ATTEMPTS]):
+        for attempt, client in enumerate(attempts):
             try:
                 with yt_dlp.YoutubeDL(build_options(client, cookie_path)) as ydl:
                     # Step 1: read the video info only, then refuse long or large videos
@@ -201,7 +205,7 @@ def download_video(url: str, out_dir: Path, on_progress) -> dict:
                 raise
             except Exception as exc:  # yt-dlp errors, network errors and similar
                 message = str(exc)
-                if _is_bot_check(message) and attempt + 1 < len(PLAYER_CLIENTS[:MAX_DOWNLOAD_ATTEMPTS]):
+                if _is_bot_check(message) and attempt + 1 < len(attempts):
                     # Bot check is often per video and per player client: wait, then try another client.
                     _sleep(random.uniform(*RETRY_DELAY_RANGE))
                     continue
