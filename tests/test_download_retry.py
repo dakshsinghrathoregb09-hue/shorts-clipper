@@ -339,6 +339,51 @@ def test_cookies_file_not_created_when_env_is_unset(monkeypatch, tmp_path):
     assert not (tmp_path / "job" / "cookies.txt").exists()
 
 
+def test_proxy_url_is_passed_when_yt_proxy_is_set(monkeypatch, tmp_path):
+    monkeypatch.delenv("PROXY_HOST", raising=False)
+    monkeypatch.setenv("YT_PROXY", "http://user:pass@proxy.example:8080")
+    created = _fake_ytdlp(monkeypatch, [None])
+
+    download.download_video(URL, tmp_path / "job", lambda *a: None)
+
+    assert created[0].options["proxy"] == "http://user:pass@proxy.example:8080"
+
+
+def test_proxy_url_is_built_from_parts_and_escaped(monkeypatch, tmp_path):
+    monkeypatch.delenv("YT_PROXY", raising=False)
+    monkeypatch.setenv("PROXY_HOST", "proxy.example")
+    monkeypatch.setenv("PROXY_PORT", "8080")
+    monkeypatch.setenv("PROXY_USER", "my user")
+    monkeypatch.setenv("PROXY_PASSWORD", "p@ss:word")
+    created = _fake_ytdlp(monkeypatch, [None])
+
+    download.download_video(URL, tmp_path / "job", lambda *a: None)
+
+    assert created[0].options["proxy"] == "http://my%20user:p%40ss%3Aword@proxy.example:8080"
+
+
+def test_no_proxy_option_when_env_is_unset(monkeypatch, tmp_path):
+    for name in ("YT_PROXY", "PROXY_HOST", "PROXY_PORT", "PROXY_USER", "PROXY_PASSWORD"):
+        monkeypatch.delenv(name, raising=False)
+    created = _fake_ytdlp(monkeypatch, [None])
+
+    download.download_video(URL, tmp_path / "job", lambda *a: None)
+
+    assert "proxy" not in created[0].options
+
+
+def test_proxy_credentials_are_not_logged(monkeypatch, tmp_path, caplog):
+    monkeypatch.setenv("YT_PROXY", "http://user:super-secret-proxy-pass@proxy.example:8080")
+    created = _fake_ytdlp(monkeypatch, [None])
+
+    with caplog.at_level(logging.DEBUG):
+        download.download_video(URL, tmp_path / "job", lambda *a: None)
+
+    assert len(created) == 1
+    combined = "\n".join(record.getMessage() for record in caplog.records)
+    assert "super-secret-proxy-pass" not in combined
+
+
 def test_cookie_content_is_not_logged(monkeypatch, tmp_path, caplog):
     secret_cookie = b"# Netscape HTTP Cookie File\n.youtube.com\tTRUE\t/\tTRUE\t0\tSID\tsuper-secret-cookie-value-12345\n"
     monkeypatch.setenv("YT_COOKIES_B64", base64.b64encode(secret_cookie).decode())
