@@ -3,6 +3,7 @@
 import base64
 import binascii
 import inspect
+import logging
 import os
 import random
 import re
@@ -61,8 +62,27 @@ BOT_CHECK_MESSAGE = (
 )
 
 
+log = logging.getLogger("shorts")
+
+
 class DownloadError(RuntimeError):
     pass
+
+
+class _YdlLogger:
+    """Send yt-dlp warnings and errors to the app log. Never receives cookie data."""
+
+    def debug(self, message):
+        log.debug("yt-dlp: %s", message)
+
+    def info(self, message):
+        log.info("yt-dlp: %s", message)
+
+    def warning(self, message):
+        log.warning("yt-dlp: %s", message)
+
+    def error(self, message):
+        log.error("yt-dlp: %s", message)
 
 
 def normalize_url(url: str) -> str:
@@ -101,7 +121,7 @@ def _friendly_error(message: str) -> str:
     if "unavailable" in lower or "not available" in lower:
         return "This video is not available. Check the link and try again."
     if "age" in lower and "confirm" in lower:
-        return "YouTube blocked this video with an age check."
+        return "YouTube blocked this video with a sign-in check."
     if "live" in lower and "stream" in lower:
         return "Live streams cannot be clipped yet. Try again after the stream ends."
     return "Could not download this video. Check the link, then try again. Details: " + message[:300]
@@ -188,7 +208,8 @@ def download_video(url: str, out_dir: Path, on_progress) -> dict:
             "outtmpl": str(out_dir / "source.%(ext)s"),
             "noplaylist": True,
             "quiet": True,
-            "no_warnings": True,
+            "no_warnings": False,
+            "logger": _YdlLogger(),
             "noprogress": True,
             "retries": 3,
             "fragment_retries": 3,
@@ -213,19 +234,27 @@ def download_video(url: str, out_dir: Path, on_progress) -> dict:
     info = None
     try:
         for attempt, client in enumerate(attempts):
+            started = time.monotonic()
+            log.info(
+                "Download attempt %d/%d (player client: %s)",
+                attempt + 1, len(attempts), client or "default",
+            )
             try:
                 with yt_dlp.YoutubeDL(build_options(client, cookie_path)) as ydl:
                     # Step 1: read the video info only, then refuse long or large videos
                     # before any bytes are downloaded.
                     info = ydl.extract_info(url, download=False)
+                    log.info("Attempt %d: video info read (%.1fs)", attempt + 1, time.monotonic() - started)
                     _check_video_limits(info)
                     # Step 2: download the chosen formats.
                     info = ydl.process_ie_result(info, download=True)
+                log.info("Attempt %d: download finished (%.1fs)", attempt + 1, time.monotonic() - started)
                 break
             except DownloadError:
                 raise
             except Exception as exc:  # yt-dlp errors, network errors and similar
                 message = str(exc)
+                log.warning("Attempt %d failed after %.1fs: %s", attempt + 1, time.monotonic() - started, message)
                 if _is_bot_check(message) and attempt + 1 < len(attempts):
                     # Bot check is often per video and per player client: wait, then try another client.
                     _sleep(random.uniform(*RETRY_DELAY_RANGE))

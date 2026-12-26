@@ -141,11 +141,13 @@ def run_job(store: JobStore, job_id: str, url: str) -> None:
             raise ValueError(config.too_big_message())
         _check_folder_size(job_dir)
         _stage(store, job_id, "download", 1.0, "Video downloaded")
+        log.info("Job %s: download done (%s, %.0fs)", job_id, media_path.name, duration)
 
         # 2. Transcribe -------------------------------------------------------
         words, label = _get_transcript(source["info"], media_path, duration, store, job_id)
         store.update(job_id, transcript_source=label)
         _check_folder_size(job_dir)
+        log.info("Job %s: transcript ready from %s (%d words)", job_id, label, len(words))
 
         # 3. Pick highlights --------------------------------------------------
         _stage(store, job_id, "pick", 0.2, "Finding the best moments...")
@@ -177,6 +179,7 @@ def run_job(store: JobStore, job_id: str, url: str) -> None:
             )
         store.set_clips(job_id, clips)
         _stage(store, job_id, "pick", 1.0, f"Found {len(clips)} highlights")
+        log.info("Job %s: %d highlights found", job_id, len(clips))
 
         # 4. Render -----------------------------------------------------------
         # Clips are rendered one at a time (not in parallel), so the 0.1 CPU
@@ -219,6 +222,7 @@ def run_job(store: JobStore, job_id: str, url: str) -> None:
             message=f"{clip_count} clips are ready to download",
             transcript_source=label,
         )
+        log.info("Job %s: %d clips ready", job_id, clip_count)
 
     except Exception as exc:
         log.error("Job %s failed: %s\n%s", job_id, exc, traceback.format_exc())
