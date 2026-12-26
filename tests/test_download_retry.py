@@ -193,17 +193,17 @@ def test_cookie_mode_uses_cookie_compatible_clients(monkeypatch, tmp_path):
 
     # All 3 attempts are made in cookie mode too.
     assert len(created) == 3
-    # First attempt: web_embedded alone (the verified workaround with cookies on servers).
+    # First attempt: tv_samsung accepts cookies and needs no PO Token.
     assert created[0].options["extractor_args"] == {
-        "youtube": {"player_client": ["web_embedded"]}
+        "youtube": {"player_client": ["tv_samsung"]}
     }
-    # Second attempt: web_safari plus web_embedded, without the TV client that gives the reload error.
+    # Second attempt: the other TV players that accept cookies.
     assert created[1].options["extractor_args"] == {
-        "youtube": {"player_client": ["web_safari", "web_embedded"]}
+        "youtube": {"player_client": ["tv_downgraded", "tv"]}
     }
-    # Third attempt: other clients that support cookies.
+    # Third attempt: the web players that support cookies.
     assert created[2].options["extractor_args"] == {
-        "youtube": {"player_client": ["mweb", "tv_samsung"]}
+        "youtube": {"player_client": ["web_safari", "web_embedded", "mweb"]}
     }
     # Cookie-incompatible clients (android, ios) are not used when cookies are present.
     for item in created:
@@ -234,6 +234,22 @@ def test_no_formats_error_friendly_message_uses_bot_check_text():
         "ERROR: [youtube] lPjdzOs8Evk: Requested format is not available. Use --list-formats for a list of available formats"
     )
     assert message == download.BOT_CHECK_MESSAGE
+
+
+def test_failed_player_response_is_retried(monkeypatch, tmp_path):
+    sleeps = _no_sleep(monkeypatch)
+    monkeypatch.setenv("YT_COOKIES_B64", base64.b64encode(b"# Netscape HTTP Cookie File\n").decode())
+    err = yt_dlp.utils.DownloadError(
+        "ERROR: [youtube] lPjdzOs8Evk: Failed to extract any player response; please report this issue on "
+        "https://github.com/yt-dlp/yt-dlp/issues?q="
+    )
+    created = _fake_ytdlp(monkeypatch, [err, err, None])
+
+    result = download.download_video(URL, tmp_path / "job", lambda *a: None)
+
+    assert len(created) == 3
+    assert len(sleeps) == 2
+    assert result["path"] == tmp_path / "job" / "source.mp4"
 
 
 def test_cookie_mode_all_attempts_fail_gives_bot_message(monkeypatch, tmp_path):
