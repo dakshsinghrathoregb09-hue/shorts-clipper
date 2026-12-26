@@ -9,7 +9,7 @@ import random
 import re
 import time
 from pathlib import Path
-from urllib.parse import parse_qs, urlparse
+from urllib.parse import parse_qs, quote, urlparse
 
 import yt_dlp
 
@@ -124,7 +124,7 @@ def _friendly_error(message: str) -> str:
     if "unavailable" in lower or "not available" in lower:
         return "This video is not available. Check the link and try again."
     if "age" in lower and "confirm" in lower:
-        return "YouTube blocked this video with a sign-in check."
+        return "YouTube blocked this video with an age check."
     if "live" in lower and "stream" in lower:
         return "Live streams cannot be clipped yet. Try again after the stream ends."
     return "Could not download this video. Check the link, then try again. Details: " + message[:300]
@@ -170,6 +170,23 @@ def _write_cookie_file(out_dir: Path) -> Path | None:
     return path
 
 
+def _get_proxy() -> str | None:
+    """Return the optional proxy URL for yt-dlp from env vars. Never log the value."""
+    url = (os.environ.get("YT_PROXY") or "").strip()
+    if url:
+        return url
+    host = (os.environ.get("PROXY_HOST") or "").strip()
+    port = (os.environ.get("PROXY_PORT") or "").strip()
+    if not host or not port:
+        return None
+    scheme = (os.environ.get("PROXY_SCHEME") or "http").strip() or "http"
+    user = (os.environ.get("PROXY_USER") or "").strip()
+    password = (os.environ.get("PROXY_PASSWORD") or "").strip()
+    if user:
+        return f"{scheme}://{quote(user, safe='')}:{quote(password, safe='')}@{host}:{port}"
+    return f"{scheme}://{host}:{port}"
+
+
 def _check_video_limits(info: dict) -> None:
     """Refuse videos that are too long or too large for the free plan, before downloading."""
     duration = float(info.get("duration") or 0.0)
@@ -204,6 +221,8 @@ def download_video(url: str, out_dir: Path, on_progress) -> dict:
             last_update["time"] = 0.0
             on_progress(0.96, "Download complete. Merging video and audio...")
 
+    proxy = _get_proxy()
+
     def build_options(client: str | None, cookie_path: Path | None) -> dict:
         options = {
             "format": FORMAT_SELECTOR,
@@ -227,11 +246,15 @@ def download_video(url: str, out_dir: Path, on_progress) -> dict:
             options["js_runtimes"] = dict(JS_RUNTIMES)
         if cookie_path is not None:
             options["cookiefile"] = str(cookie_path)
+        if proxy:
+            options["proxy"] = proxy
         return options
 
     # Optional cookies from YT_COOKIES_B64, written only inside this job folder and
     # removed when this function ends, whatever the result.
     cookie_path = _write_cookie_file(out_dir)
+    if proxy:
+        log.info("Download proxy: enabled")
     clients = COOKIE_PLAYER_CLIENTS if cookie_path is not None else PLAYER_CLIENTS
     attempts = clients[:MAX_DOWNLOAD_ATTEMPTS]
     info = None
